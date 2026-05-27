@@ -195,3 +195,44 @@ describe("Impossible schedule detection", () => {
     expect(() => service.reflow(input)).toThrow(/unknown task/i);
   });
 });
+
+describe("prepTimeMinutes", () => {
+  it("blocks the channel for prep + processing time so the next task queues after both", () => {
+    const channel = makeChannel("CH-8", "Wire Desk");
+    // Task A: 30 min prep + 60 min processing = 90 min total channel occupancy
+    // Starting at 08:00 → channel free at 09:30
+    // Task B: no deps, same channel, originally also at 08:00 → must start at 09:30
+    const taskA: SettlementTask = {
+      ...makeTask("A", "CH-8", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60),
+      data: {
+        ...makeTask("A", "CH-8", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60).data,
+        prepTimeMinutes: 30,
+      },
+    };
+    const taskB = makeTask("B", "CH-8", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60);
+
+    const input: ReflowInput = { settlementTasks: [taskA, taskB], settlementChannels: [channel], tradeOrders: [tradeOrder] };
+    const result = service.reflow(input);
+
+    const byId = new Map(result.updatedTasks.map((t) => [t.docId, t]));
+    // A starts at 08:00, ends at 09:30 (30 prep + 60 processing)
+    expect(byId.get("A")!.data.startDate).toBe("2024-01-15T08:00:00.000Z");
+    expect(byId.get("A")!.data.endDate).toBe("2024-01-15T09:30:00.000Z");
+    // B must wait until channel is free at 09:30
+    expect(byId.get("B")!.data.startDate).toBe("2024-01-15T09:30:00.000Z");
+    expect(byId.get("B")!.data.endDate).toBe("2024-01-15T10:30:00.000Z");
+  });
+
+  it("prep time zero (undefined) behaves identically to no prepTimeMinutes field", () => {
+    const channel = makeChannel("CH-9", "Wire Desk");
+    const taskA = makeTask("A", "CH-9", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60);
+    const taskB = makeTask("B", "CH-9", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60);
+
+    const input: ReflowInput = { settlementTasks: [taskA, taskB], settlementChannels: [channel], tradeOrders: [tradeOrder] };
+    const result = service.reflow(input);
+
+    const byId = new Map(result.updatedTasks.map((t) => [t.docId, t]));
+    expect(byId.get("A")!.data.endDate).toBe("2024-01-15T09:00:00.000Z");
+    expect(byId.get("B")!.data.startDate).toBe("2024-01-15T09:00:00.000Z");
+  });
+});

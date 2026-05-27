@@ -57,3 +57,21 @@ DFS with three-colour marking (white/gray/black). When a gray node is visited ag
 The scenarios should be deliberately 'broken' (stale/invalid start dates) so the reflow has clear work to do and the output is easy to verify visually. Adding `_note` fields in the JSON makes the intent of each task self-documenting.
 
 **Decision:** JSON files with stale start dates and `_note` comments explaining what the reflow should fix.
+
+---
+
+## Prompt 5 — prepTimeMinutes Scheduling Semantics
+
+**Context:** The `SettlementTaskData` type carried an optional `prepTimeMinutes` field tagged `@upgrade (bonus)`. Needed to decide where prep time is absorbed — into the task's own window, or as additional channel occupancy.
+
+**Prompt used:**
+> "In a settlement scheduling system, a task has `durationMinutes` (actual processing) and `prepTimeMinutes` (system setup before processing begins). Should prep time extend the task's end date, or should it only delay when downstream tasks can start? What's the right model so that channel conflict resolution and dependency enforcement both work correctly?"
+
+**Key insight from AI:**
+Prep time should extend the channel occupancy window (i.e. `channelFreeAt` is set to `startDate + prepTime + durationMinutes`). This is the correct model because:
+1. The channel is physically occupied during prep (locks, buffers, operator attention).
+2. Downstream tasks that depend on this task should wait for actual processing completion (`endDate`), not the prep start — so `endDate` = `start + prepTime + duration`.
+3. This means `prepTimeMinutes` is simply added to `durationMinutes` before calling `calculateEndDate`, with no additional complexity.
+
+**Decision:** `totalDuration = prepTimeMinutes + durationMinutes` passed to `calculateEndDate`. The task's `endDate` reflects total occupancy. Downstream dependency enforcement and channel queuing both automatically pick up the correct boundary with no extra logic.
+

@@ -101,7 +101,12 @@ export function checkOperatingHours(
 }
 
 /**
- * Verifies a task does not overlap any blackout window on its channel.
+ * Verifies a task does not START inside a blackout window.
+ *
+ * Note: a task produced by calculateEndDate may have a wall-clock span that
+ * *crosses* a blackout (because processing is paused during the blackout and
+ * resumes after). That is correct behaviour — we only flag tasks that begin
+ * inside a blocked period.
  */
 export function checkBlackoutWindows(
   task: SettlementTask,
@@ -109,18 +114,16 @@ export function checkBlackoutWindows(
 ): ConstraintViolation[] {
   const violations: ConstraintViolation[] = [];
   const taskStart = parseUTC(task.data.startDate);
-  const taskEnd = parseUTC(task.data.endDate);
 
   for (const bw of channel.data.blackoutWindows) {
     const bwStart = parseUTC(bw.startDate);
     const bwEnd = parseUTC(bw.endDate);
 
-    // Overlap: task starts before blackout ends AND task ends after blackout starts
-    if (taskStart < bwEnd && taskEnd > bwStart) {
+    if (taskStart >= bwStart && taskStart < bwEnd) {
       violations.push({
         taskId: task.docId,
         rule: "BLACKOUT_OVERLAP",
-        message: `Task "${task.data.taskReference}" overlaps blackout window [${bw.startDate} – ${bw.endDate}]${bw.reason ? ` (${bw.reason})` : ""}`,
+        message: `Task "${task.data.taskReference}" starts inside blackout window [${bw.startDate} – ${bw.endDate}]${bw.reason ? ` (${bw.reason})` : ""}`,
       });
     }
   }

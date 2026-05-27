@@ -1,0 +1,72 @@
+{
+  "description": "Scenario 5 — Impossible Schedule Detection: A regulatory hold task is immovably pinned at 09:00–10:00 on a channel. A regular task that ALSO runs on the same channel has a dependency chain that forces it to start at 09:30 — directly conflicting with the hold. The reflow cannot resolve this (the hold cannot move, the regular task cannot start earlier) and must throw a descriptive error.",
+  "settlementChannels": [
+    {
+      "docId": "CH-IMP",
+      "docType": "settlementChannel",
+      "data": {
+        "name": "Impossible Desk",
+        "operatingHours": [
+          { "dayOfWeek": 1, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 2, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 3, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 4, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 5, "startHour": 8, "endHour": 16 }
+        ],
+        "blackoutWindows": [
+          {
+            "startDate": "2024-01-15T10:00:00Z",
+            "endDate": "2024-01-17T08:00:00Z",
+            "reason": "Extended regulatory blackout — covers all remaining slots this week"
+          }
+        ]
+      }
+    }
+  ],
+  "tradeOrders": [
+    {
+      "docId": "TRD-IMP-001",
+      "docType": "tradeOrder",
+      "data": {
+        "tradeOrderNumber": "TRD-IMP-001",
+        "instrumentId": "US9128284W27",
+        "quantity": 3000000,
+        "settlementDate": "2024-01-15T00:00:00Z"
+      }
+    }
+  ],
+  "settlementTasks": [
+    {
+      "docId": "STL-IMP-001",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-IMP-001",
+        "tradeOrderId": "TRD-IMP-001",
+        "settlementChannelId": "CH-IMP",
+        "startDate": "2024-01-15T08:00:00Z",
+        "endDate": "2024-01-15T09:30:00Z",
+        "durationMinutes": 90,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": [],
+        "taskType": "marginCheck",
+        "_note": "Takes 90 min, starts 08:00, ends 09:30"
+      }
+    },
+    {
+      "docId": "STL-IMP-002",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-IMP-002",
+        "tradeOrderId": "TRD-IMP-001",
+        "settlementChannelId": "CH-IMP",
+        "startDate": "2024-01-15T09:30:00Z",
+        "endDate": "2024-01-15T11:00:00Z",
+        "durationMinutes": 90,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": ["STL-IMP-001"],
+        "taskType": "fundTransfer",
+        "_note": "Depends on margin check (ends 09:30). Needs 90 min but blackout starts at 10:00 — only 30 min available before it hits a blackout window stretching to Wed 08:00. No valid schedule exists within 14 days that satisfies all constraints — should throw."
+      }
+    }
+  ]
+}

@@ -106,7 +106,7 @@ Implement incrementally in this order:
 - [x] `README.md`: setup instructions, how to run, high-level algorithm explanation
 - [x] Code comments on key logic (especially `calculateEndDate` and the reflow loop)
 - [x] Tag incomplete/future work with `@upgrade` comments in code
-- [ ] Clean git history with meaningful, feature-scoped commit messages
+- [x] Clean git history with meaningful, feature-scoped commit messages
 - [x] *(Bonus)* `prompts/algorithm-design.md` — document AI prompts used
 
 ---

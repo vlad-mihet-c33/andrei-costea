@@ -1,0 +1,121 @@
+{
+  "description": "Scenario 4 — Multi-constraint: A complex chain where dependencies, a Fedwire blackout, and market hours all interact simultaneously. Task A (margin check) completes normally. Task B (fund transfer) depends on A but falls inside a blackout window — pushed past it. Task C (compliance screen) depends on B and spans end-of-day — must pause overnight. Task D (disbursement) depends on C and would land on a weekend — pushed to Monday.",
+  "settlementChannels": [
+    {
+      "docId": "CH-MC",
+      "docType": "settlementChannel",
+      "data": {
+        "name": "Multi-Constraint Desk",
+        "operatingHours": [
+          { "dayOfWeek": 1, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 2, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 3, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 4, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 5, "startHour": 8, "endHour": 16 }
+        ],
+        "blackoutWindows": [
+          {
+            "startDate": "2024-01-15T11:00:00Z",
+            "endDate": "2024-01-15T13:00:00Z",
+            "reason": "Fedwire morning maintenance window"
+          }
+        ]
+      }
+    }
+  ],
+  "tradeOrders": [
+    {
+      "docId": "TRD-MC-001",
+      "docType": "tradeOrder",
+      "data": {
+        "tradeOrderNumber": "TRD-MC-001",
+        "instrumentId": "US04523BAX82",
+        "quantity": 10000000,
+        "settlementDate": "2024-01-17T00:00:00Z"
+      }
+    }
+  ],
+  "settlementTasks": [
+    {
+      "docId": "STL-MC-001",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-MC-001",
+        "tradeOrderId": "TRD-MC-001",
+        "settlementChannelId": "CH-MC",
+        "startDate": "2024-01-15T08:00:00Z",
+        "endDate": "2024-01-15T10:00:00Z",
+        "durationMinutes": 120,
+        "prepTimeMinutes": 15,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": [],
+        "taskType": "marginCheck",
+        "_note": "15 min prep (system checks) before the 120 min processing begins — channel blocked for 135 min total"
+      }
+    },
+    {
+      "docId": "STL-MC-002",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-MC-002",
+        "tradeOrderId": "TRD-MC-001",
+        "settlementChannelId": "CH-MC",
+        "startDate": "2024-01-15T10:00:00Z",
+        "endDate": "2024-01-15T11:30:00Z",
+        "durationMinutes": 90,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": ["STL-MC-001"],
+        "taskType": "fundTransfer",
+        "_note": "Starts at 10:00 (after margin check), but hits the 11:00–13:00 blackout after 60 min → must skip to 13:00, completes 14:30"
+      }
+    },
+    {
+      "docId": "STL-MC-003",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-MC-003",
+        "tradeOrderId": "TRD-MC-001",
+        "settlementChannelId": "CH-MC",
+        "startDate": "2024-01-15T14:30:00Z",
+        "endDate": "2024-01-15T16:30:00Z",
+        "durationMinutes": 120,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": ["STL-MC-002"],
+        "taskType": "complianceScreen",
+        "_note": "Depends on fund transfer (ends ~14:30). 120 min needed but only 90 min until close — pauses overnight, resumes Tue 08:00, completes 08:30"
+      }
+    },
+    {
+      "docId": "STL-MC-004",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-MC-004",
+        "tradeOrderId": "TRD-MC-001",
+        "settlementChannelId": "CH-MC",
+        "startDate": "2024-01-15T16:30:00Z",
+        "endDate": "2024-01-15T17:00:00Z",
+        "durationMinutes": 30,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": ["STL-MC-003"],
+        "taskType": "disbursement",
+        "_note": "Stale start — must wait for compliance screen to finish (Tue ~08:30)"
+      }
+    },
+    {
+      "docId": "STL-MC-005",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-MC-005",
+        "tradeOrderId": "TRD-MC-001",
+        "settlementChannelId": "CH-MC",
+        "startDate": "2024-01-15T17:30:00Z",
+        "endDate": "2024-01-15T18:00:00Z",
+        "durationMinutes": 30,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": ["STL-MC-004"],
+        "taskType": "reconciliation",
+        "_note": "Final step — follows disbursement"
+      }
+    }
+  ]
+}

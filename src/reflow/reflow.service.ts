@@ -126,10 +126,16 @@ export class ReflowService {
       }
 
       // Steps 5 & 6 — Compute real end date honouring operating hours and
-      //               blackout windows (calculateEndDate handles both)
+      //               blackout windows (calculateEndDate handles both).
+      //               prepTimeMinutes (if set) is added to durationMinutes so
+      //               the channel is blocked for the full prep + processing
+      //               window. startDate marks when prep begins; endDate marks
+      //               when processing finishes.
+      const prepMinutes = original.data.prepTimeMinutes ?? 0;
+      const totalDuration = prepMinutes + original.data.durationMinutes;
       const newEndDateTime = calculateEndDate(
         earliestStart,
-        original.data.durationMinutes,
+        totalDuration,
         channel.data.operatingHours,
         channel.data.blackoutWindows
       );
@@ -241,10 +247,14 @@ export class ReflowService {
         ? "Schedule is already valid — no changes were necessary."
         : `Reflow adjusted ${changes.length} task(s):\n` +
           changes
-            .map(
-              (c) =>
-                `  • ${c.taskReference}: shifted +${c.deltaMinutes} min — ${c.reason}`
-            )
+            .map((c) => {
+              const orig = originalMap.get(c.taskId)!;
+              const prepNote =
+                orig.data.prepTimeMinutes
+                  ? ` (incl. ${orig.data.prepTimeMinutes} min prep)`
+                  : "";
+              return `  • ${c.taskReference}: shifted +${c.deltaMinutes} min${prepNote} — ${c.reason}`;
+            })
             .join("\n");
 
     return { updatedTasks, changes, explanation };
