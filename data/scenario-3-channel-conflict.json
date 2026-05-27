@@ -1,0 +1,101 @@
+{
+  "description": "Scenario 3 — Channel Conflict: Three independent tasks are all scheduled to start at the same time on the same channel. Reflow must queue them sequentially without overlaps.",
+  "settlementChannels": [
+    {
+      "docId": "CH-003",
+      "docType": "settlementChannel",
+      "data": {
+        "name": "FX Settlement Desk",
+        "operatingHours": [
+          { "dayOfWeek": 1, "startHour": 8, "endHour": 18 },
+          { "dayOfWeek": 2, "startHour": 8, "endHour": 18 },
+          { "dayOfWeek": 3, "startHour": 8, "endHour": 18 },
+          { "dayOfWeek": 4, "startHour": 8, "endHour": 18 },
+          { "dayOfWeek": 5, "startHour": 8, "endHour": 18 }
+        ],
+        "blackoutWindows": []
+      }
+    }
+  ],
+  "tradeOrders": [
+    {
+      "docId": "TRD-20240117-001",
+      "docType": "tradeOrder",
+      "data": {
+        "tradeOrderNumber": "TRD-20240117-001",
+        "instrumentId": "EUR/USD",
+        "quantity": 1000000,
+        "settlementDate": "2024-01-17T00:00:00Z"
+      }
+    },
+    {
+      "docId": "TRD-20240117-002",
+      "docType": "tradeOrder",
+      "data": {
+        "tradeOrderNumber": "TRD-20240117-002",
+        "instrumentId": "GBP/USD",
+        "quantity": 750000,
+        "settlementDate": "2024-01-17T00:00:00Z"
+      }
+    },
+    {
+      "docId": "TRD-20240117-003",
+      "docType": "tradeOrder",
+      "data": {
+        "tradeOrderNumber": "TRD-20240117-003",
+        "instrumentId": "JPY/USD",
+        "quantity": 500000,
+        "settlementDate": "2024-01-17T00:00:00Z"
+      }
+    }
+  ],
+  "settlementTasks": [
+    {
+      "docId": "STL-20240117-001",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-20240117-001",
+        "tradeOrderId": "TRD-20240117-001",
+        "settlementChannelId": "CH-003",
+        "startDate": "2024-01-17T09:00:00Z",
+        "endDate": "2024-01-17T10:00:00Z",
+        "durationMinutes": 60,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": [],
+        "taskType": "fundTransfer"
+      }
+    },
+    {
+      "docId": "STL-20240117-002",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-20240117-002",
+        "tradeOrderId": "TRD-20240117-002",
+        "settlementChannelId": "CH-003",
+        "startDate": "2024-01-17T09:00:00Z",
+        "endDate": "2024-01-17T10:30:00Z",
+        "durationMinutes": 90,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": [],
+        "taskType": "fundTransfer",
+        "_note": "Conflicts with STL-20240117-001 — must be queued to start at 10:00"
+      }
+    },
+    {
+      "docId": "STL-20240117-003",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-20240117-003",
+        "tradeOrderId": "TRD-20240117-003",
+        "settlementChannelId": "CH-003",
+        "startDate": "2024-01-17T09:00:00Z",
+        "endDate": "2024-01-17T09:45:00Z",
+        "durationMinutes": 45,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": [],
+        "taskType": "fundTransfer",
+        "_note": "Conflicts with both above — must be queued to start at 11:30"
+      }
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "description": "Scenario 2 — Market Hours + Blackout: A compliance screen starts at 14:30 and needs 120 min. The channel closes at 16:00 (60 min available), so it must pause overnight and resume at 08:00. Additionally, a fund transfer is scheduled during a Fedwire maintenance blackout window and must be pushed past it.",
+  "settlementChannels": [
+    {
+      "docId": "CH-002",
+      "docType": "settlementChannel",
+      "data": {
+        "name": "Fedwire Settlement Desk",
+        "operatingHours": [
+          { "dayOfWeek": 1, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 2, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 3, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 4, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 5, "startHour": 8, "endHour": 16 }
+        ],
+        "blackoutWindows": [
+          {
+            "startDate": "2024-01-16T12:00:00Z",
+            "endDate": "2024-01-16T14:00:00Z",
+            "reason": "Fedwire system maintenance window"
+          }
+        ]
+      }
+    }
+  ],
+  "tradeOrders": [
+    {
+      "docId": "TRD-20240116-001",
+      "docType": "tradeOrder",
+      "data": {
+        "tradeOrderNumber": "TRD-20240116-001",
+        "instrumentId": "US38141GXZ20",
+        "quantity": 2000000,
+        "settlementDate": "2024-01-17T00:00:00Z"
+      }
+    }
+  ],
+  "settlementTasks": [
+    {
+      "docId": "STL-20240116-001",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-20240116-001",
+        "tradeOrderId": "TRD-20240116-001",
+        "settlementChannelId": "CH-002",
+        "startDate": "2024-01-15T14:30:00Z",
+        "endDate": "2024-01-15T16:30:00Z",
+        "durationMinutes": 120,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": [],
+        "taskType": "complianceScreen",
+        "_note": "Spans 15:00 close — processes 90 min Mon (14:30–16:00), resumes Tue 08:00, completes 08:30"
+      }
+    },
+    {
+      "docId": "STL-20240116-002",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-20240116-002",
+        "tradeOrderId": "TRD-20240116-001",
+        "settlementChannelId": "CH-002",
+        "startDate": "2024-01-16T12:00:00Z",
+        "endDate": "2024-01-16T13:00:00Z",
+        "durationMinutes": 60,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": ["STL-20240116-001"],
+        "taskType": "fundTransfer",
+        "_note": "Starts exactly during the Fedwire blackout (12:00–14:00) — reflow must push start to 14:00"
+      }
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+{
+  "description": "Scenario 1 — Delay Cascade: A counterparty's fund transfer arrives late (shifted from 09:00 to 13:00), causing all downstream tasks (disbursement, reconciliation) to cascade forward. Reconciliation is pushed past end-of-day into the next operating window.",
+  "settlementChannels": [
+    {
+      "docId": "CH-001",
+      "docType": "settlementChannel",
+      "data": {
+        "name": "Domestic Wire Desk",
+        "operatingHours": [
+          { "dayOfWeek": 1, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 2, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 3, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 4, "startHour": 8, "endHour": 16 },
+          { "dayOfWeek": 5, "startHour": 8, "endHour": 16 }
+        ],
+        "blackoutWindows": []
+      }
+    }
+  ],
+  "tradeOrders": [
+    {
+      "docId": "TRD-20240115-001",
+      "docType": "tradeOrder",
+      "data": {
+        "tradeOrderNumber": "TRD-20240115-001",
+        "instrumentId": "US912810TM57",
+        "quantity": 5000000,
+        "settlementDate": "2024-01-17T00:00:00Z"
+      }
+    }
+  ],
+  "settlementTasks": [
+    {
+      "docId": "STL-20240115-001",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-20240115-001",
+        "tradeOrderId": "TRD-20240115-001",
+        "settlementChannelId": "CH-001",
+        "startDate": "2024-01-15T08:00:00Z",
+        "endDate": "2024-01-15T09:00:00Z",
+        "durationMinutes": 60,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": [],
+        "taskType": "marginCheck"
+      }
+    },
+    {
+      "docId": "STL-20240115-002",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-20240115-002",
+        "tradeOrderId": "TRD-20240115-001",
+        "settlementChannelId": "CH-001",
+        "startDate": "2024-01-15T13:00:00Z",
+        "endDate": "2024-01-15T15:00:00Z",
+        "durationMinutes": 120,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": ["STL-20240115-001"],
+        "taskType": "fundTransfer",
+        "_note": "Counterparty delayed: originally 09:00, arrived at 13:00"
+      }
+    },
+    {
+      "docId": "STL-20240115-003",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-20240115-003",
+        "tradeOrderId": "TRD-20240115-001",
+        "settlementChannelId": "CH-001",
+        "startDate": "2024-01-15T11:00:00Z",
+        "endDate": "2024-01-15T12:00:00Z",
+        "durationMinutes": 60,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": ["STL-20240115-002"],
+        "taskType": "disbursement",
+        "_note": "Stale start time — reflow must push this to after fundTransfer completes (15:00)"
+      }
+    },
+    {
+      "docId": "STL-20240115-004",
+      "docType": "settlementTask",
+      "data": {
+        "taskReference": "STL-20240115-004",
+        "tradeOrderId": "TRD-20240115-001",
+        "settlementChannelId": "CH-001",
+        "startDate": "2024-01-15T12:00:00Z",
+        "endDate": "2024-01-15T12:30:00Z",
+        "durationMinutes": 30,
+        "isRegulatoryHold": false,
+        "dependsOnTaskIds": ["STL-20240115-003"],
+        "taskType": "reconciliation",
+        "_note": "Stale start time — disbursement ends at 16:00 (channel close), reflow pushes this to next day 08:00"
+      }
+    }
+  ]
+}
