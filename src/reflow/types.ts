@@ -92,8 +92,59 @@ export interface TaskChange {
   reason: string;         // Human-readable explanation
 }
 
+// ─── Optimization Metrics ─────────────────────────────────────────────────────
+
+export interface ChannelUtilization {
+  channelId: string;
+  channelName: string;
+  /** Total operating minutes available across the schedule window */
+  availableMinutes: number;
+  /** Total minutes the channel is occupied by scheduled tasks */
+  occupiedMinutes: number;
+  /** occupiedMinutes / availableMinutes expressed as 0–1 */
+  utilizationRate: number;
+}
+
+export interface SlaBreach {
+  taskId: string;
+  taskReference: string;
+  taskType: TaskType;
+  /** The trade's target settlement date */
+  settlementDate: string;
+  /** The rescheduled end date */
+  newEndDate: string;
+  /** How many minutes past the settlement date the task now finishes */
+  breachMinutes: number;
+}
+
+export interface CriticalPathNode {
+  taskId: string;
+  taskReference: string;
+  taskType: TaskType;
+  /** Earliest possible finish time, given all upstream constraints */
+  earliestFinish: string;
+  /** Total float: how much this task could slip before delaying the overall chain end */
+  floatMinutes: number;
+  /** Whether this task is on the critical path (float === 0) */
+  isCritical: boolean;
+}
+
+export interface OptimizationMetrics {
+  /** Total minutes of delay introduced across all changed tasks (sum of positive deltas) */
+  totalDelayMinutes: number;
+  /** Number of tasks that were rescheduled */
+  tasksAffected: number;
+  /** Per-channel utilization for the schedule window */
+  channelUtilization: ChannelUtilization[];
+  /** Tasks whose new end date exceeds their trade's target settlement date */
+  slaBreaches: SlaBreach[];
+  /** CPM analysis: earliest finish and float for every task */
+  criticalPath: CriticalPathNode[];
+}
+
 export interface ReflowResult {
   updatedTasks: SettlementTask[];   // Full updated task list with new dates
   changes: TaskChange[];            // Only tasks that were actually moved
   explanation: string;              // Summary of what the reflow did and why
+  metrics: OptimizationMetrics;     // Utilization, SLA breaches, critical path
 }

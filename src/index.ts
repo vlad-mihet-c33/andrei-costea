@@ -54,14 +54,41 @@ for (const { file, label } of scenarios) {
     }
 
     // ── Optimization metrics ──────────────────────────────────────────────────
-    const totalDelayMinutes = result.changes.reduce((sum, c) => sum + Math.max(0, c.deltaMinutes), 0);
-    const tasksAffected = result.changes.filter((c) => c.deltaMinutes !== 0).length;
-    const totalTasks = result.updatedTasks.length;
+    const { metrics } = result;
 
     console.log("\n── Optimization Metrics ─────────────────────────────────────────────");
-    console.log(`  Total delay introduced : ${totalDelayMinutes} min`);
-    console.log(`  Tasks affected         : ${tasksAffected} / ${totalTasks}`);
-    console.log(`  Tasks unchanged        : ${totalTasks - tasksAffected} / ${totalTasks}`);
+    console.log(`  Total delay introduced : ${metrics.totalDelayMinutes} min`);
+    console.log(`  Tasks affected         : ${metrics.tasksAffected} / ${result.updatedTasks.length}`);
+    console.log(`  Tasks unchanged        : ${result.updatedTasks.length - metrics.tasksAffected} / ${result.updatedTasks.length}`);
+
+    console.log("\n── Channel Utilization ──────────────────────────────────────────────");
+    for (const ch of metrics.channelUtilization) {
+      const pct = (ch.utilizationRate * 100).toFixed(1).padStart(5);
+      const bar = "█".repeat(Math.round(ch.utilizationRate * 20)).padEnd(20, "░");
+      console.log(
+        `  ${ch.channelId.padEnd(12)} ${bar} ${pct}%` +
+        `  (${ch.occupiedMinutes} / ${ch.availableMinutes} min)  ${ch.channelName}`
+      );
+    }
+
+    if (metrics.slaBreaches.length === 0) {
+      console.log("\n── SLA Breaches ─────────────────────────────────────────────────────");
+      console.log("  ✅  No SLA breaches — all tasks finish within settlement date.");
+    } else {
+      console.log(`\n── SLA Breaches (${metrics.slaBreaches.length}) ──────────────────────────────────────────────`);
+      for (const b of metrics.slaBreaches) {
+        console.log(
+          `  ⚠️  ${b.taskReference.padEnd(20)} +${b.breachMinutes} min past settlement ` +
+          `(due ${b.settlementDate}, ends ${b.newEndDate})`
+        );
+      }
+    }
+
+    console.log("\n── Critical Path ────────────────────────────────────────────────────");
+    for (const node of metrics.criticalPath) {
+      const flag = node.isCritical ? "🔴 CRITICAL" : `   float +${node.floatMinutes}m`;
+      console.log(`  ${flag.padEnd(18)} ${node.taskReference.padEnd(20)} EF ${node.earliestFinish}`);
+    }
   } catch (err) {
     console.error(`\n❌ Reflow failed: ${(err as Error).message}`);
   }

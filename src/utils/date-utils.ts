@@ -146,3 +146,31 @@ export function parseUTC(iso: string): DateTime {
 export function diffMinutes(a: DateTime, b: DateTime): number {
   return b.diff(a, "minutes").minutes;
 }
+
+/**
+ * Counts how many minutes in [windowStart, windowEnd) are valid operating time
+ * (inside operating hours and not inside a blackout window).
+ *
+ * Used for channel utilization calculations.
+ */
+export function operatingMinutesInWindow(
+  windowStart: DateTime,
+  windowEnd: DateTime,
+  operatingHours: OperatingHours[],
+  blackoutWindows: BlackoutWindow[] = []
+): number {
+  let count = 0;
+  let cursor = windowStart.toUTC();
+  const end = windowEnd.toUTC();
+
+  while (cursor < end) {
+    if (
+      isWithinOperatingHours(cursor, operatingHours) &&
+      !isDuringBlackout(cursor, blackoutWindows)
+    ) {
+      count++;
+    }
+    cursor = cursor.plus({ minutes: 1 });
+  }
+  return count;
+}

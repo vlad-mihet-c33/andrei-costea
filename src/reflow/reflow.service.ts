@@ -14,6 +14,7 @@ import {
   nextOperatingWindowStart,
 } from "../utils/date-utils.js";
 import { validateSchedule } from "./constraint-checker.js";
+import { computeMetrics } from "./metrics.js";
 
 // ─── Step 1: Topological Sort (DAG) ──────────────────────────────────────────
 
@@ -257,6 +258,6 @@ export class ReflowService {
             })
             .join("\n");
 
-    return { updatedTasks, changes, explanation };
+    return { updatedTasks, changes, explanation, metrics: computeMetrics(updatedTasks, settlementChannels, tradeOrders, changes) };
   }
 }

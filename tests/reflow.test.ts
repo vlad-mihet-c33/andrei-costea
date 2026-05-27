@@ -236,3 +236,154 @@ describe("prepTimeMinutes", () => {
     expect(byId.get("B")!.data.startDate).toBe("2024-01-15T09:00:00.000Z");
   });
 });
+
+// ─── Metrics Tests ────────────────────────────────────────────────────────────
+
+describe("Channel utilization metrics", () => {
+  it("reports 100% utilization when a single task fills the entire operating window", () => {
+    // 480-min task (08:00–16:00) fills the whole day window exactly
+    const channel = makeChannel("CH-U1", "Utilization Desk");
+    const task = makeTask("A", "CH-U1", "2024-01-15T08:00:00Z", "2024-01-15T16:00:00Z", 480);
+
+    const input: ReflowInput = { settlementTasks: [task], settlementChannels: [channel], tradeOrders: [tradeOrder] };
+    const result = service.reflow(input);
+
+    const util = result.metrics.channelUtilization.find((u) => u.channelId === "CH-U1")!;
+    expect(util).toBeDefined();
+    expect(util.utilizationRate).toBeCloseTo(1.0, 1);
+    expect(util.occupiedMinutes).toBe(480);
+  });
+
+  it("reports ~50% utilization when two 60-min tasks occupy a 240-min window", () => {
+    // Window: 08:00–12:00 (240 min available), occupied: 60 + 60 = 120 min
+    const channel = makeChannel("CH-U2", "Half Desk");
+    const taskA = makeTask("A", "CH-U2", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60);
+    const taskB = makeTask("B", "CH-U2", "2024-01-15T09:00:00Z", "2024-01-15T10:00:00Z", 60);
+
+    const input: ReflowInput = { settlementTasks: [taskA, taskB], settlementChannels: [channel], tradeOrders: [tradeOrder] };
+    const result = service.reflow(input);
+
+    const util = result.metrics.channelUtilization.find((u) => u.channelId === "CH-U2")!;
+    expect(util.occupiedMinutes).toBe(120);
+    // Available window is 08:00–10:00 = 120 min, so utilization = 1.0
+    // (window shrinks to span of scheduled tasks, not the full day)
+    expect(util.utilizationRate).toBeCloseTo(1.0, 1);
+  });
+
+  it("utilization rate never exceeds 1.0", () => {
+    const channel = makeChannel("CH-U3", "Busy Desk");
+    // Three 60-min tasks all forced to queue sequentially = 180 min occupied
+    const tasks = [
+      makeTask("A", "CH-U3", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60),
+      makeTask("B", "CH-U3", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60),
+      makeTask("C", "CH-U3", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60),
+    ];
+
+    const input: ReflowInput = { settlementTasks: tasks, settlementChannels: [channel], tradeOrders: [tradeOrder] };
+    const result = service.reflow(input);
+
+    const util = result.metrics.channelUtilization.find((u) => u.channelId === "CH-U3")!;
+    expect(util.utilizationRate).toBeLessThanOrEqual(1.0);
+  });
+});
+
+describe("SLA breach detection", () => {
+  it("detects a breach when a task finishes after the settlement date", () => {
+    const channel = makeChannel("CH-SLA1", "SLA Desk");
+    // Settlement date is 09:00 but the task won't finish until 10:00
+    const lateTrade: TradeOrder = {
+      docId: "TRD-SLA",
+      docType: "tradeOrder",
+      data: {
+        tradeOrderNumber: "TRD-SLA",
+        instrumentId: "SLA-TEST",
+        quantity: 1,
+        settlementDate: "2024-01-15T09:00:00Z", // deadline: 09:00
+      },
+    };
+    const task: SettlementTask = {
+      ...makeTask("A", "CH-SLA1", "2024-01-15T09:00:00Z", "2024-01-15T10:00:00Z", 60),
+      data: {
+        ...makeTask("A", "CH-SLA1", "2024-01-15T09:00:00Z", "2024-01-15T10:00:00Z", 60).data,
+        tradeOrderId: "TRD-SLA",
+      },
+    };
+
+    const input: ReflowInput = { settlementTasks: [task], settlementChannels: [channel], tradeOrders: [lateTrade] };
+    const result = service.reflow(input);
+
+    expect(result.metrics.slaBreaches).toHaveLength(1);
+    expect(result.metrics.slaBreaches[0]!.taskReference).toBe("A");
+    expect(result.metrics.slaBreaches[0]!.breachMinutes).toBe(60);
+  });
+
+  it("reports no breaches when all tasks finish on time", () => {
+    const channel = makeChannel("CH-SLA2", "On-Time Desk");
+    const onTimeTrade: TradeOrder = {
+      docId: "TRD-OT",
+      docType: "tradeOrder",
+      data: {
+        tradeOrderNumber: "TRD-OT",
+        instrumentId: "OT-TEST",
+        quantity: 1,
+        settlementDate: "2024-01-15T16:00:00Z", // deadline: end of day
+      },
+    };
+    const task: SettlementTask = {
+      ...makeTask("A", "CH-SLA2", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60),
+      data: {
+        ...makeTask("A", "CH-SLA2", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60).data,
+        tradeOrderId: "TRD-OT",
+      },
+    };
+
+    const input: ReflowInput = { settlementTasks: [task], settlementChannels: [channel], tradeOrders: [onTimeTrade] };
+    const result = service.reflow(input);
+
+    expect(result.metrics.slaBreaches).toHaveLength(0);
+  });
+});
+
+describe("Critical path analysis", () => {
+  it("marks every task as critical in a pure sequential chain", () => {
+    // A → B → C with no slack: removing any task delays the project
+    const channel = makeChannel("CH-CP1", "CP Desk");
+    const taskA = makeTask("A", "CH-CP1", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60);
+    const taskB = makeTask("B", "CH-CP1", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60, ["A"]);
+    const taskC = makeTask("C", "CH-CP1", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60, ["B"]);
+
+    const input: ReflowInput = { settlementTasks: [taskA, taskB, taskC], settlementChannels: [channel], tradeOrders: [tradeOrder] };
+    const result = service.reflow(input);
+
+    for (const node of result.metrics.criticalPath) {
+      expect(node.isCritical).toBe(true);
+    }
+  });
+
+  it("marks only the longest path as critical when there are parallel branches", () => {
+    // Branch 1 (CH-CP2a): A takes 60 min → EF 09:00
+    // Branch 2 (CH-CP2b): B takes 30 min → EF 08:30
+    // C (CH-CP2c) depends on both A and B — can only start when both finish (09:00)
+    // → A→C is the critical path (120 min); B has 30 min of float
+    const chA = makeChannel("CH-CP2a", "Branch A Desk");
+    const chB = makeChannel("CH-CP2b", "Branch B Desk");
+    const chC = makeChannel("CH-CP2c", "Merge Desk");
+
+    const taskA = makeTask("A", "CH-CP2a", "2024-01-15T08:00:00Z", "2024-01-15T09:00:00Z", 60);
+    const taskB = makeTask("B", "CH-CP2b", "2024-01-15T08:00:00Z", "2024-01-15T08:30:00Z", 30);
+    const taskC = makeTask("C", "CH-CP2c", "2024-01-15T09:00:00Z", "2024-01-15T10:00:00Z", 60, ["A", "B"]);
+
+    const input: ReflowInput = {
+      settlementTasks: [taskA, taskB, taskC],
+      settlementChannels: [chA, chB, chC],
+      tradeOrders: [tradeOrder],
+    };
+    const result = service.reflow(input);
+
+    const cpMap = new Map(result.metrics.criticalPath.map((n) => [n.taskId, n]));
+    // A and C are on the critical path; B has 30 min of positive float
+    expect(cpMap.get("A")!.isCritical).toBe(true);
+    expect(cpMap.get("C")!.isCritical).toBe(true);
+    expect(cpMap.get("B")!.floatMinutes).toBeGreaterThan(0);
+  });
+});

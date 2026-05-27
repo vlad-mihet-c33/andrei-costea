@@ -75,3 +75,45 @@ Prep time should extend the channel occupancy window (i.e. `channelFreeAt` is se
 
 **Decision:** `totalDuration = prepTimeMinutes + durationMinutes` passed to `calculateEndDate`. The task's `endDate` reflects total occupancy. Downstream dependency enforcement and channel queuing both automatically pick up the correct boundary with no extra logic.
 
+---
+
+## Prompt 6 — Channel Utilization Rate
+
+**Context:** Needed a meaningful utilization metric that accounts for operating hours and blackout windows, not raw wall-clock time.
+
+**Prompt used:**
+> "How should I calculate channel utilization for a settlement scheduling system where channels have operating hours (e.g. Mon–Fri 08:00–16:00) and blackout windows? Should I measure utilization against wall-clock time, against total operating minutes in the schedule window, or against something else?"
+
+**Key insight from AI:**
+Utilization should be measured against *available operating minutes* in the window spanned by the channel's tasks (earliest task start → latest task end), not wall-clock time. This makes the metric meaningful: 100% means the channel was busy every minute it *could* have been working.
+
+**Decision:** `utilizationRate = occupiedMinutes / operatingMinutesInWindow(earliestStart, latestEnd)`, clamped to 1.0. A new `operatingMinutesInWindow` helper in `date-utils.ts` reuses the existing `isWithinOperatingHours` / `isDuringBlackout` predicates.
+
+---
+
+## Prompt 7 — SLA Breach Detection
+
+**Context:** Each task belongs to a trade order that has a `settlementDate` (T+1, T+2, etc.). After reflow, some tasks may have been pushed past that date.
+
+**Prompt used:**
+> "In a settlement scheduling system, each task is linked to a trade order with a target settlement date. After rescheduling, how should I detect and quantify SLA breaches? What's the right granularity — task level, trade level, or both?"
+
+**Key insight from AI:**
+Task-level breach detection is the most actionable for operations: it tells the desk *which specific task* caused the miss and by how many minutes. Trade-level rollups are useful for reporting but can be derived from task-level data. `breachMinutes = newEndDate - settlementDate` (only when positive).
+
+**Decision:** Per-task breach detection with `breachMinutes` sorted worst-first. Tasks finishing before or exactly on the settlement date are not reported.
+
+---
+
+## Prompt 8 — Critical Path Method (CPM)
+
+**Context:** Needed to identify which tasks are on the critical path so the operations desk knows where to focus attention.
+
+**Prompt used:**
+> "How do I implement Critical Path Method (CPM) on a settlement task DAG where the reflow has already computed the earliest finish (EF) for each task? Walk me through the forward and backward pass algorithm in TypeScript."
+
+**Key insight from AI:**
+Since the reflow already performs the forward pass (EF = task.endDate), only the backward pass is needed. Start from sink nodes (no successors) with LF = projectEnd, then propagate backwards: `LF(task) = min(LS of successors)` where `LS(succ) = LF(succ) - succ.duration`. Float = LF - EF; tasks with float ≤ 0 are critical.
+
+**Decision:** Backward pass only, using the reverse of the topological order already produced by the scheduler. The successor map is built as the reverse of the `dependsOnTaskIds` graph. `floatMinutes` is clamped to 0 (never negative) to handle over-constrained situations gracefully.
+
