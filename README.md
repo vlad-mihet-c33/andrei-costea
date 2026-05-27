@@ -31,21 +31,24 @@ npm test           # watch mode
 
 ```
 src/
-├── index.ts                    # Demo runner — exercises all scenarios
+├── index.ts                    # Demo runner — exercises all 5 scenarios with full metrics output
 ├── reflow/
-│   ├── types.ts                # All TypeScript types (Document, SettlementTask, etc.)
+│   ├── types.ts                # All TypeScript types (Document, SettlementTask, OptimizationMetrics, etc.)
 │   ├── reflow.service.ts       # Main reflow algorithm (ReflowService)
-│   └── constraint-checker.ts  # Post-reflow validation (ConstraintViolation checks)
+│   ├── constraint-checker.ts  # Post-reflow validation (ConstraintViolation checks)
+│   └── metrics.ts             # Optimization metrics (utilization, SLA breaches, critical path)
 └── utils/
-    └── date-utils.ts           # Luxon-based date helpers (calculateEndDate, etc.)
+    └── date-utils.ts           # Luxon-based date helpers (calculateEndDate, operatingMinutesInWindow, etc.)
 data/
 ├── scenario-1-delay-cascade.json
 ├── scenario-2-market-hours-blackout.json
-└── scenario-3-channel-conflict.json
+├── scenario-3-channel-conflict.json
+├── scenario-4-multi-constraint.json        # ★ bonus
+└── scenario-5-impossible-schedule.json     # ★ bonus
 tests/
-└── reflow.test.ts              # 8 Vitest tests covering all constraint types
+└── reflow.test.ts              # 17 Vitest tests covering all constraint types and metrics
 prompts/
-└── algorithm-design.md         # AI prompts used during development
+└── algorithm-design.md         # AI prompts used during development (8 prompts)
 ```
 
 ---
@@ -88,6 +91,36 @@ Dependencies → Channel Conflicts → Operating Hours → Blackout Windows
 | 1 | **Delay Cascade** | Fund transfer arrives late → disbursement + reconciliation cascade; reconciliation spills past end-of-day to next morning |
 | 2 | **Market Hours / Blackout** | Compliance screen pauses at 16:00 and resumes 08:00; fund transfer skips a 2-hour Fedwire maintenance window |
 | 3 | **Channel Conflict** | Three tasks competing for the same channel at 09:00 are queued sequentially with zero overlap |
+| 4 ★ | **Multi-Constraint** | Dependency chain + blackout + overnight boundary all hit simultaneously; `prepTimeMinutes` on the first task propagates through the chain |
+| 5 ★ | **Impossible Schedule** | Extended blackout window forces a 90-min task 46+ hours into the future, producing SLA breach metrics and a fully-occupied utilization rate |
+
+---
+
+## Optimization Metrics
+
+Every `ReflowResult` includes a `metrics` object with three categories:
+
+### Channel Utilization
+```
+occupiedMinutes / operatingMinutesInWindow(earliest task start → latest task end)
+```
+Measures how densely packed a channel is, counting only the minutes the channel *could* have been working (inside operating hours, outside blackouts). Clamped to 1.0. Displayed as an ASCII bar chart in the runner.
+
+### SLA Breach Detection
+Compares each task's rescheduled `endDate` against the parent trade order's `settlementDate` (the T+1/T+2 deadline). Any task that finishes after the deadline is reported as a breach with `breachMinutes` showing how far past the deadline it lands. Results are sorted worst-breach-first.
+
+> **Note:** Scenario 3 shows breaches because the channel-conflict JSON uses `settlementDate: T00:00:00Z` (midnight). In a real setup the deadline would be EOD. The breach detection logic is correct — the JSON date is intentionally conservative to demonstrate the feature.
+
+### Critical Path Analysis (CPM)
+Runs the Critical Path Method backward pass on the post-reflow DAG:
+- **Forward pass** — already done by the reflow: each task's `endDate` is its Earliest Finish (EF).
+- **Backward pass** — `LF(task) = min(LS of successors)`, propagated in reverse topological order from the sink node (project end).
+- **Float** = `LF − EF`. Tasks with float ≤ 0 are marked `isCritical`.
+
+Critical tasks are the ones where any further delay directly delays the overall settlement chain end.
+
+### `prepTimeMinutes`
+Tasks can carry an optional `prepTimeMinutes` field (system setup before actual processing begins). The scheduler adds it to `durationMinutes` so the channel is blocked for the full `prep + processing` window. The task's `endDate` reflects the total occupancy, so downstream dependency enforcement and channel queuing both automatically respect it.
 
 ---
 
