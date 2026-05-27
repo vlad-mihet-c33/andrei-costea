@@ -3,6 +3,12 @@ node_modules/
 
 # Build output
 dist/
+# Compiled JS/declaration files emitted outside dist (e.g. vitest.config.js)
+*.js
+*.js.map
+*.d.ts
+*.d.ts.map
+!jest.config.js
 
 # TypeScript cache
 *.tsbuildinfo
